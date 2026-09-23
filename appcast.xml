@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>FabQuit</title>
+    <item>
+      <title>FabQuit 0.2.0</title>
+      <pubDate>Wed, 23 Sep 2026 15:54:38 +0000</pubDate>
+      <sparkle:version>0.2.0</sparkle:version>
+      <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <link>https://github.com/fabburst/FabQuit/releases/tag/v0.2.0</link>
+      <enclosure url="https://github.com/fabburst/FabQuit/releases/download/v0.2.0/FabQuit-v0.2.0.zip" sparkle:edSignature="XtEHsdHySuiM7o6enIIPnMNWnGqgt97G71kvG+WBxRQ25tHQR1rGvb66pPKHB3kBMCww2ZSZoLRwDyXw+0YpBw==" length="1787939" type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
