@@ -1,27 +1,40 @@
 #!/bin/sh
-# Builds a universal (arm64 + x86_64) QuitAll.app into build/ — only needs the Command Line Tools.
+# Builds a universal (arm64 + x86_64) FabQuit.app into build/ — only needs the Command Line Tools.
 set -e
 cd "$(dirname "$0")"
-VERSION=0.1.0
-APP=build/QuitAll.app
-rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+VERSION=0.2.0
+SPARKLE=2.10.0
+APP=build/FabQuit.app
+PUBLIC_ED_KEY="jVhFZue/xwLLanS6lzBoQ4NzRdEQ+Cnze6d7BBsn2Fo="
 
-swift make_icon.swift build
+# Sparkle (auto-updates) is downloaded once into vendor/
+if [ ! -d vendor/Sparkle/Sparkle.framework ]; then
+  mkdir -p vendor/Sparkle
+  curl -sL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE/Sparkle-$SPARKLE.tar.xz" | tar -xJ -C vendor/Sparkle
+fi
+
+rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+
+swiftc -O tools/mkicon/main.swift Sources/Icon.swift -o build/mkicon
+build/mkicon build
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
 for arch in arm64 x86_64; do
-  swiftc -O -target "$arch-apple-macos14" Sources/*.swift -o "build/QuitAll-$arch"
+  swiftc -O -target "$arch-apple-macos14" Sources/*.swift -F vendor/Sparkle -framework Sparkle \
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks -o "build/FabQuit-$arch"
 done
-lipo -create build/QuitAll-arm64 build/QuitAll-x86_64 -output "$APP/Contents/MacOS/QuitAll"
-rm build/QuitAll-arm64 build/QuitAll-x86_64
+lipo -create build/FabQuit-arm64 build/FabQuit-x86_64 -output "$APP/Contents/MacOS/FabQuit"
+rm build/FabQuit-arm64 build/FabQuit-x86_64
+ditto vendor/Sparkle/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
 
 cat > "$APP/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>io.github.fabburst.quitall</string>
-<key>CFBundleName</key><string>QuitAll</string>
-<key>CFBundleExecutable</key><string>QuitAll</string>
+<key>CFBundleIdentifier</key><string>io.github.fabburst.fabquit</string>
+<key>CFBundleName</key><string>FabQuit</string>
+<key>CFBundleDisplayName</key><string>FabQuit</string>
+<key>CFBundleExecutable</key><string>FabQuit</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -32,7 +45,10 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHumanReadableCopyright</key><string>© 2026 fabburst</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>SUFeedURL</key><string>https://raw.githubusercontent.com/fabburst/FabQuit/main/appcast.xml</string>
+<key>SUPublicEDKey</key><string>$PUBLIC_ED_KEY</string>
+<key>SUEnableAutomaticChecks</key><true/>
 </dict></plist>
 PL
-codesign --force -s - "$APP"
+codesign --force --deep -s - "$APP"
 echo "OK: $APP"

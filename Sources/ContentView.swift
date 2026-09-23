@@ -28,11 +28,12 @@ struct Row: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.system(size: 13, weight: .medium))
                     .foregroundStyle(quitting ? .primary : .secondary)
-                if item.isBackground {
-                    Text(L.t("background")).font(.system(size: 10)).foregroundStyle(.secondary)
-                }
+                subtitle
             }
             Spacer()
+            if let bytes = m.memory[item.id] {
+                Text(Memory.format(bytes)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+            }
             Button { m.setExcluded(item, true) } label: {
                 Image(systemName: "pin.fill").font(.system(size: 11))
             }
@@ -45,19 +46,48 @@ struct Row: View {
         .contentShape(Rectangle())
         .onTapGesture { m.toggle(item) }
         .onHover { h in if h { m.hovered = item.key } else if m.hovered == item.key { m.hovered = nil } }
+        .contextMenu {
+            Button(L.t("alwaysExclude")) { m.setExcluded(item, true) }
+            if !item.isBackground {
+                Menu(L.t("autoQuitMenu")) {
+                    rule(nil, "\(L.t("default")) (\(L.f("hoursN", p.autoQuitHours)))")
+                    rule(0, L.t("never"))
+                    Divider()
+                    ForEach(autoQuitChoices, id: \.self) { rule($0, L.f("hoursN", $0)) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder var subtitle: some View {
+        let rule = p.autoQuitRules[item.key]
+        let parts = [item.isBackground ? L.t("background") : nil,
+                     rule.map { $0 == 0 ? "\(L.t("autoQuitMenu")) : \(L.t("never"))" : "\(L.t("autoQuitMenu")) : \(L.f("hoursN", $0))" }]
+            .compactMap { $0 }
+        if !parts.isEmpty {
+            Text(parts.joined(separator: " · ")).font(.system(size: 10)).foregroundStyle(.secondary)
+        }
+    }
+
+    func rule(_ hours: Int?, _ title: String) -> some View {
+        Toggle(title, isOn: Binding(get: { p.autoQuitRules[item.key] == hours },
+                                    set: { _ in p.setRule(item.key, hours) }))
     }
 }
 
 struct ExcludedRow: View {
     let item: AppItem
-    let onRemove: () -> Void
+    @ObservedObject var m: Model
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(.orange).frame(width: 17)
             AppIcon(item: item).opacity(0.6)
             Text(item.name).font(.system(size: 13)).foregroundStyle(.secondary)
             Spacer()
-            Button(L.t("remove"), action: onRemove).buttonStyle(.borderless).font(.system(size: 11))
+            if let bytes = m.memory[item.id] {
+                Text(Memory.format(bytes)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.tertiary)
+            }
+            Button(L.t("remove")) { m.setExcluded(item, false) }.buttonStyle(.borderless).font(.system(size: 11))
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
     }
@@ -74,6 +104,7 @@ struct ContentView: View {
     @ObservedObject var m: Model
     @ObservedObject var p = Prefs.shared
     @FocusState private var searchFocused: Bool
+    var openSettings: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -86,17 +117,16 @@ struct ContentView: View {
                     if !m.excludedItems.isEmpty {
                         Text(L.t("alwaysExcluded")).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                             .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 2)
-                        ForEach(m.excludedItems) { item in
-                            ExcludedRow(item: item) { m.setExcluded(item, false) }
-                        }
+                        ForEach(m.excludedItems) { ExcludedRow(item: $0, m: m) }
                     }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
+            if !m.stillOpen.isEmpty { stillOpenBanner }
             Divider()
             footer
         }
-        .frame(minWidth: 380, idealWidth: 400, minHeight: 460, idealHeight: 560)
+        .frame(minWidth: 400, idealWidth: 420, minHeight: 480, idealHeight: 580)
         .background(VisualEffect().ignoresSafeArea())
         .tint(p.accentColor)
     }
@@ -104,24 +134,31 @@ struct ContentView: View {
     var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("QuitAll").font(.system(size: 20, weight: .bold))
-                Text(L.f("toQuitCount", m.toQuit.count, m.items.count))
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("FabQuit").font(.system(size: 20, weight: .bold))
+                Text(countLabel).font(.system(size: 12)).foregroundStyle(.secondary)
                 Spacer()
+            }
+            HStack(spacing: 10) {
+                profileMenu
+                Spacer()
+                Button { p.sortByMemory.toggle(); m.refresh() } label: {
+                    Image(systemName: p.sortByMemory ? "memorychip.fill" : "textformat")
+                }
+                .help(p.sortByMemory ? L.t("sortName") : L.t("sortMemory"))
                 Button { m.checkAll() } label: { Image(systemName: "checkmark.circle") }
                     .keyboardShortcut(p.ks(.checkAll))
-                    .help("\(L.t("action.checkAll")) (\(p.shortcut(.checkAll).display))")
+                    .help(helpText(.checkAll))
                 Button { m.uncheckAll() } label: { Image(systemName: "circle") }
                     .keyboardShortcut(p.ks(.uncheckAll))
-                    .help("\(L.t("action.uncheckAll")) (\(p.shortcut(.uncheckAll).display))")
+                    .help(helpText(.uncheckAll))
                 Button { m.refresh() } label: { Image(systemName: "arrow.clockwise") }
                     .keyboardShortcut(p.ks(.refresh))
-                    .help("\(L.t("action.refresh")) (\(p.shortcut(.refresh).display))")
+                    .help(helpText(.refresh))
             }
             .buttonStyle(.borderless)
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("\(L.t("search")) (\(p.shortcut(.search).display))", text: $m.search)
+                TextField(p.shortcut(.search).map { "\(L.t("search")) (\($0.display))" } ?? L.t("search"), text: $m.search)
                     .textFieldStyle(.plain).focused($searchFocused)
             }
             .padding(7)
@@ -131,10 +168,55 @@ struct ContentView: View {
         .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 8)
     }
 
+    var countLabel: String {
+        let count = L.f("toQuitCount", m.toQuit.count, m.items.count)
+        let bytes = m.totalToQuitMemory
+        return bytes > 0 ? "\(count) · \(L.f("freed", Memory.format(bytes)))" : count
+    }
+
+    var profileMenu: some View {
+        let active = p.profiles.first { $0.id == p.activeProfile }
+        return Menu {
+            Toggle(L.t("noProfile"), isOn: Binding(get: { active == nil }, set: { _ in m.apply(nil) }))
+            ForEach(p.profiles) { profile in
+                Toggle(profile.name, isOn: Binding(get: { active?.id == profile.id }, set: { _ in m.apply(profile) }))
+            }
+            Divider()
+            Button(L.t("saveProfile")) { m.saveProfile() }
+            Button(L.t("manageProfiles"), action: openSettings)
+        } label: {
+            Label(active?.name ?? L.t("profile"), systemImage: "person.2")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+
+    var stillOpenBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(L.f("stillOpen", m.stillOpen.map(\.name).joined(separator: ", ")))
+                .font(.system(size: 11)).lineLimit(2)
+            Spacer()
+            Button(L.t("show")) { m.showStillOpen() }
+            Button(L.t("force")) { m.forceStillOpen() }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(Color.orange.opacity(0.12))
+    }
+
     var footer: some View {
         HStack(spacing: 8) {
-            Text(m.status.isEmpty ? L.f("hint", p.shortcut(.open).display) : m.status)
-                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            if !m.lastSession.isEmpty {
+                Button { m.reopenLastSession() } label: {
+                    Label(L.f("reopenN", m.lastSession.count), systemImage: "arrow.uturn.backward")
+                }
+                .keyboardShortcut(p.ks(.reopen))
+                .help(helpText(.reopen))
+            } else {
+                Text(m.status.isEmpty ? (p.shortcut(.open).map { L.f("hint", $0.display) } ?? "") : m.status)
+                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            }
             Spacer()
             Button(L.t("force")) { m.quit(force: true) }
                 .keyboardShortcut(p.ks(.force))
@@ -148,5 +230,9 @@ struct ContentView: View {
         }
         .controlSize(.large)
         .padding(12)
+    }
+
+    func helpText(_ a: Action) -> String {
+        p.shortcut(a).map { "\(L.t("action.\(a.rawValue)")) (\($0.display))" } ?? L.t("action.\(a.rawValue)")
     }
 }
