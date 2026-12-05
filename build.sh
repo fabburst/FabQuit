@@ -50,5 +50,5 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>SUEnableAutomaticChecks</key><true/>
 </dict></plist>
 PL
-codesign --force --deep -s - "$APP"
+codesign --force --deep -s "${SIGN_IDENTITY:-Fabbot Dev}" "$APP"
 echo "OK: $APP"
