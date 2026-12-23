@@ -8,6 +8,7 @@ KEY=~/.config/fabquit/sparkle_ed25519_private
 ZIP="build/FabQuit-v$VERSION.zip"
 URL="https://github.com/fabburst/FabQuit/releases/download/v$VERSION/FabQuit-v$VERSION.zip"
 
+./scripts/test.sh
 ./build.sh
 rm -f "$ZIP" && ditto -c -k --keepParent build/FabQuit.app "$ZIP"
 SIG=$(vendor/Sparkle/bin/sign_update -f "$KEY" "$ZIP")   # sparkle:edSignature="…" length="…"
@@ -23,7 +24,7 @@ cat > appcast.xml <<XML
       <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
       <sparkle:version>$VERSION</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <link>https://github.com/fabburst/FabQuit/releases/tag/v$VERSION</link>
       <enclosure url="$URL" $SIG type="application/octet-stream"/>
     </item>

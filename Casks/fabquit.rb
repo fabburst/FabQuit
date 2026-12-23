@@ -8,7 +8,7 @@ cask "fabquit" do
   homepage "https://github.com/fabburst/FabQuit"
 
   auto_updates true
-  depends_on macos: :sonoma
+  depends_on macos: :tahoe
 
   app "FabQuit.app"
 

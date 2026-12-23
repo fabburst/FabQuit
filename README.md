@@ -9,6 +9,8 @@ Free, open source, menu bar or Dock, English &amp; French.</p>
 
 <p align="center"><img src="docs/main.png" width="340" alt="FabQuit main window listing running apps with their memory use"> <img src="docs/settings-autoquit.png" width="430" alt="FabQuit auto-quit settings with per-app rules"></p>
 
+> **État au 23-12-2026** — version **0.3** publiée dans FabStore (macOS 26 ou plus récent). Les canaux Homebrew, zip `FabQuit-v….zip` et mise à jour Sparkle restent en **0.2.0** : la clé de signature Sparkle n'est pas disponible sur la machine de publication.
+
 ---
 
 ## English
@@ -27,7 +29,7 @@ FabQuit lists every running app — including background and menu bar apps — w
 - **Unsaved documents**: apps still open after quitting (usually a “Save changes?” dialog) are flagged, and force quit asks for confirmation.
 - **Menu bar mode**, optionally without a Dock icon, and **open at login**.
 - **Global shortcuts**: ⌃⌥Q opens FabQuit, ⌃⌥⇧Q quits everything without opening the window. **Every shortcut is customisable.**
-- **Light / dark / automatic appearance**, 10 accent colours — the app icon follows your colour.
+- **Appearance**: automatic, light or dark; 8 themes and your own; 7 accent colours and your own; font and text size. The Dock icon follows the accent you pick.
 - **Automatic updates** (Sparkle).
 - Finder, Dock, Control Center and every process under `/System/` are always protected.
 - **No permission needed**: no Accessibility, no Automation, no network except update checks.
@@ -82,7 +84,7 @@ Only the Command Line Tools are needed (no Xcode):
 ./release.sh    # maintainer only: GitHub release + appcast + Homebrew cask
 ```
 
-Requires macOS 14 or later.
+Requires macOS 26 or later. Tests: `./scripts/test.sh`.
 
 ### Similar projects
 
@@ -113,7 +115,7 @@ FabQuit liste toutes les apps ouvertes — y compris en arrière-plan et dans la
 - **Documents non enregistrés** : les apps encore ouvertes après la fermeture (en général un dialogue « Enregistrer ? ») sont signalées, et « Forcer » demande confirmation.
 - **Mode barre des menus**, avec ou sans icône dans le Dock, et **ouverture au démarrage**.
 - **Raccourcis globaux** : ⌃⌥Q ouvre FabQuit, ⌃⌥⇧Q quitte tout sans ouvrir la fenêtre. **Tous les raccourcis sont personnalisables.**
-- **Apparence claire / sombre / automatique**, 10 couleurs — l'icône de l'app suit votre couleur.
+- **Apparence** : automatique, claire ou sombre ; 8 thèmes et les vôtres ; 7 accents et les vôtres ; police et taille du texte. L'icône du Dock suit l'accent choisi.
 - **Mises à jour automatiques** (Sparkle).
 - Finder, Dock, Centre de contrôle et tous les processus sous `/System/` sont toujours protégés.
 - **Aucune autorisation demandée** : ni Accessibilité, ni Automatisation, pas de réseau sauf la recherche de mises à jour.
@@ -168,7 +170,7 @@ Seuls les Command Line Tools sont nécessaires (pas Xcode) :
 ./release.sh    # mainteneur : release GitHub + appcast + cask Homebrew
 ```
 
-Nécessite macOS 14 ou plus récent.
+Nécessite macOS 26 ou plus récent. Tests : `./scripts/test.sh`.
 
 ### Projets similaires
 
