@@ -1,26 +1,16 @@
-Universal build (Apple Silicon + Intel), macOS 14+. **QuitAll is now FabQuit.**
+Universal build (Apple Silicon + Intel), macOS 26+.
 
-**EN — New in this version**
-- Open at login
-- Auto-quit apps that haven't been in front for 1–24 h, with per-app rules (right-click an app)
-- Profiles (“Work”, “Gaming”…) that remember which apps to keep
-- Quit everything without opening the window: global shortcut ⌃⌥⇧Q or the menu bar icon
-- Memory used by each app (helpers included), sort by memory, estimated memory freed
-- Reopen the last session
-- Warning when apps stay open after quitting (unsaved documents), confirmation before force quit
-- Automatic updates (Sparkle) and Homebrew install
-- App icon follows the chosen accent colour
+**EN — New in 0.3**
+- Settings redesigned: sidebar, one card per setting
+- Appearance: automatic, light or dark; 8 themes; 7 accent colours; create your own themes and accents
+- Font and text size
+- Your previous appearance settings are kept
 
-**FR — Nouveautés**
-- Ouverture au démarrage du Mac
-- Fermeture automatique des apps restées en arrière-plan 1 à 24 h, avec règles par app (clic droit sur une app)
-- Profils (« Travail », « Jeu »…) qui mémorisent les apps à garder
-- Tout quitter sans ouvrir la fenêtre : raccourci global ⌃⌥⇧Q ou icône de la barre des menus
-- Mémoire utilisée par chaque app (helpers compris), tri par mémoire, estimation de la mémoire libérée
-- Rouvrir la dernière session
-- Alerte quand des apps restent ouvertes (documents non enregistrés), confirmation avant de forcer
-- Mises à jour automatiques (Sparkle) et installation via Homebrew
-- L'icône de l'app prend la couleur choisie
+**FR — Nouveautés de la 0.3**
+- Réglages refondus : barre latérale, une carte par réglage
+- Apparence : automatique, claire ou sombre ; 8 thèmes ; 7 accents ; création de thèmes et d'accents
+- Police et taille du texte
+- Vos anciens réglages d'apparence sont repris
 
 **Install / Installation**
 
