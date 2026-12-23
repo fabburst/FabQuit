@@ -8,6 +8,7 @@ struct AppItem: Identifiable {
     var isBackground: Bool { app.activationPolicy != .regular }
 }
 
+@MainActor
 final class Model: ObservableObject {
     @Published var items: [AppItem] = []
     @Published var excludedItems: [AppItem] = []
@@ -33,14 +34,15 @@ final class Model: ObservableObject {
     init() {
         let nc = NSWorkspace.shared.notificationCenter
         for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-            nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
+            nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
         }
         nc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
-                self?.lastActive[app.processIdentifier] = Date()
+                let pid = app.processIdentifier
+                MainActor.assumeIsolated { self?.lastActive[pid] = Date() }
             }
         }
-        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.autoQuitTick() }
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.autoQuitTick() } }
         if let id = p.activeProfile, let profile = p.profiles.first(where: { $0.id == id }) { keep = Set(profile.keep) }
         refresh()
     }
@@ -72,19 +74,18 @@ final class Model: ObservableObject {
     func updateMemory() {
         var bundles: [pid_t: String] = [:]
         for item in items + excludedItems { if let path = item.app.bundleURL?.path { bundles[item.id] = path } }
-        DispatchQueue.global(qos: .utility).async {
-            let result = Memory.footprints(bundles: bundles)
-            DispatchQueue.main.async {
-                self.memory = result
-                if self.p.sortByMemory { self.items = self.sort(self.items) }
-            }
+        let paths = bundles
+        Task {
+            let result = await Task.detached(priority: .utility) { Memory.footprints(bundles: paths) }.value
+            memory = result
+            if p.sortByMemory { items = sort(items) }
         }
     }
 
     /// Memory is only polled while the window is on screen.
     func setWindowVisible(_ visible: Bool) {
         memoryTimer?.invalidate()
-        memoryTimer = visible ? Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.updateMemory() } : nil
+        memoryTimer = visible ? Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.updateMemory() } } : nil
     }
 
     var visible: [AppItem] {

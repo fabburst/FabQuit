@@ -1,6 +1,7 @@
 import Carbon
 
 /// System-wide shortcuts through Carbon's RegisterEventHotKey (needs no Accessibility permission).
+@MainActor
 final class HotKey {
     static let shared = HotKey()
     var actions: [Action: () -> Void] = [:]

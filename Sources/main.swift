@@ -3,6 +3,7 @@ import AppKit
 import Combine
 import Sparkle
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let prefs = Prefs.shared
     lazy var model = Model()
@@ -11,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var settingsWindow: NSWindow?
     var statusItem: NSStatusItem?
     var bag: AnyCancellable?
-    var iconAccent: String?
+    var couleurIcone: Int??
 
     func applicationDidFinishLaunching(_ n: Notification) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 580),
@@ -25,8 +26,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.setFrameAutosaveName("main")
         if !window.setFrameUsingName("main") { window.center() }
         NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
-            guard let self else { return }
-            self.model.setWindowVisible(self.window.occlusionState.contains(.visible))
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.model.setWindowVisible(self.window.occlusionState.contains(.visible))
+            }
         }
 
         HotKey.shared.actions = [
@@ -35,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ]
         applyPrefs()
         // objectWillChange fires before the value is stored, so apply on the next runloop turn
-        bag = prefs.objectWillChange.sink { [weak self] in DispatchQueue.main.async { self?.applyPrefs() } }
+        bag = prefs.objectWillChange.sink { [weak self] in Task { @MainActor in self?.applyPrefs() } }
 
         // Opened at login or in menu-bar-only mode: stay out of the way.
         if !prefs.dockHidden && !isLoginLaunch { show() }
@@ -47,11 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applyPrefs() {
-        NSApp.appearance = switch prefs.appearance {
-        case "light": NSAppearance(named: .aqua)
-        case "dark": NSAppearance(named: .darkAqua)
+        let apparence: NSAppearance? = switch prefs.mode {
+        case "clair": NSAppearance(named: .aqua)
+        case "sombre": NSAppearance(named: .darkAqua)
         default: nil
         }
+        if NSApp.appearance?.name != apparence?.name { NSApp.appearance = apparence }
 
         let policy: NSApplication.ActivationPolicy = prefs.dockHidden ? .accessory : .regular
         if NSApp.activationPolicy() != policy {
@@ -63,10 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        let accent = prefs.tintIcon ? prefs.accent : "default"
-        if accent != iconAccent {
-            iconAccent = accent
-            NSApp.applicationIconImage = prefs.tintIcon ? IconRenderer.image(accent: prefs.accentNSColor) : nil
+        let couleur = prefs.couleurIcone
+        if couleur != couleurIcone {
+            couleurIcone = .some(couleur)
+            NSApp.applicationIconImage = couleur.map { IconRenderer.image(accent: NSColor(Color(hex: $0))) }
+                ?? (prefs.tintIcon ? IconRenderer.image(accent: .systemRed) : nil)
         }
 
         if prefs.menuBar {
@@ -84,7 +89,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         updater.updater.automaticallyChecksForUpdates = prefs.autoUpdate
         buildMainMenu()
-        settingsWindow?.title = L.t("settingsTitle")
         HotKey.shared.registerAll()
     }
 
@@ -114,13 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func openSettings() {
         if settingsWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 540),
-                             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.isReleasedWhenClosed = false
-            w.titlebarAppearsTransparent = true
-            w.titleVisibility = .hidden
-            w.contentView = NSHostingView(rootView: SettingsView(checkUpdates: { [weak self] in self?.checkForUpdates() }))
-            w.title = L.t("settingsTitle")
+            let w = fenetreReglages(SettingsView(checkUpdates: { [weak self] in self?.checkForUpdates() }))
             w.center()
             settingsWindow = w
         }
