@@ -2,7 +2,7 @@
 # Builds a universal (arm64 + x86_64) FabQuit.app into build/ — only needs the Command Line Tools.
 set -e
 cd "$(dirname "$0")"
-VERSION=0.2.0
+VERSION=0.3
 SPARKLE=2.10.0
 APP=build/FabQuit.app
 PUBLIC_ED_KEY="jVhFZue/xwLLanS6lzBoQ4NzRdEQ+Cnze6d7BBsn2Fo="
@@ -20,7 +20,7 @@ build/mkicon build
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
 for arch in arm64 x86_64; do
-  swiftc -O -target "$arch-apple-macos14" Sources/*.swift -F vendor/Sparkle -framework Sparkle \
+  swiftc -O -target "$arch-apple-macos26.0" -strict-concurrency=complete Sources/*.swift Sources/Noyau/*.swift -F vendor/Sparkle -framework Sparkle \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks -o "build/FabQuit-$arch"
 done
 lipo -create build/FabQuit-arm64 build/FabQuit-x86_64 -output "$APP/Contents/MacOS/FabQuit"
@@ -41,7 +41,7 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>CFBundleVersion</key><string>$VERSION</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHumanReadableCopyright</key><string>© 2026 fabburst</string>
 <key>NSHighResolutionCapable</key><true/>

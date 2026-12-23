@@ -67,22 +67,22 @@ struct Profile: Codable, Identifiable, Equatable {
     var keep: [String]
 }
 
-let accentColors: [(name: String, color: Color, ns: NSColor)] = [
-    ("red", .red, .systemRed), ("orange", .orange, .systemOrange), ("yellow", .yellow, .systemYellow),
-    ("green", .green, .systemGreen), ("teal", .teal, .systemTeal), ("blue", .blue, .systemBlue),
-    ("indigo", .indigo, .systemIndigo), ("purple", .purple, .systemPurple), ("pink", .pink, .systemPink),
-    ("graphite", .gray, .systemGray),
-]
-
 let autoQuitChoices = [1, 2, 4, 8, 12, 24]
 
+@MainActor
 final class Prefs: ObservableObject {
     static let shared = Prefs()
     private let d = UserDefaults.standard
 
     @Published var language: String { didSet { d.set(language, forKey: "language") } }      // system | fr | en
-    @Published var appearance: String { didSet { d.set(appearance, forKey: "appearance") } } // system | light | dark
-    @Published var accent: String { didSet { d.set(accent, forKey: "accent") } }
+    // Apparence (mêmes clés que les autres apps de Fab)
+    @Published var mode: String { didSet { d.set(mode, forKey: "theme_mode") } }      // automatique | clair | sombre
+    @Published var palette: String { didSet { d.set(palette, forKey: "theme_palette") } }
+    @Published var accent: String { didSet { d.set(accent, forKey: "theme_accent") } }
+    @Published var themes: [ThemePerso] { didSet { save(themes, "themes_perso") } }
+    @Published var accents: [AccentPerso] { didSet { save(accents, "accents_perso") } }
+    @Published var police: PoliceTexte { didSet { d.set(police.rawValue, forKey: "police_texte") } }
+    @Published var taille: Double { didSet { d.set(taille, forKey: "taille_texte") } }
     @Published var tintIcon: Bool { didSet { d.set(tintIcon, forKey: "tintIcon") } }
     @Published var menuBar: Bool { didSet { d.set(menuBar, forKey: "menuBar") } }
     @Published var hideDock: Bool { didSet { d.set(hideDock, forKey: "hideDock") } }
@@ -96,7 +96,7 @@ final class Prefs: ObservableObject {
                 if launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             } catch {
                 NSSound.beep()
-                DispatchQueue.main.async { self.launchAtLogin = SMAppService.mainApp.status == .enabled }
+                Task { @MainActor in self.launchAtLogin = SMAppService.mainApp.status == .enabled }
             }
         }
     }
@@ -115,11 +115,17 @@ final class Prefs: ObservableObject {
 
     private init() {
         Prefs.migrateFromQuitAll()
-        d.register(defaults: ["language": "system", "appearance": "system", "accent": "red", "tintIcon": true,
+        Prefs.reprendreApparence()
+        d.register(defaults: ["language": "system", "tintIcon": true,
                               "confirmForce": true, "autoUpdate": true, "autoQuitHours": 4])
         language = d.string(forKey: "language")!
-        appearance = d.string(forKey: "appearance")!
-        accent = d.string(forKey: "accent")!
+        mode = d.string(forKey: "theme_mode") ?? "automatique"
+        palette = d.string(forKey: "theme_palette") ?? Palette.classique.rawValue
+        accent = d.string(forKey: "theme_accent") ?? Accent.bleu.rawValue
+        themes = Prefs.load("themes_perso") ?? []
+        accents = Prefs.load("accents_perso") ?? []
+        police = d.string(forKey: "police_texte").flatMap(PoliceTexte.init) ?? .systeme
+        taille = Reprise.taille(d.object(forKey: "taille_texte") as? Double)
         tintIcon = d.bool(forKey: "tintIcon")
         menuBar = d.bool(forKey: "menuBar")
         hideDock = d.bool(forKey: "hideDock")
@@ -152,8 +158,22 @@ final class Prefs: ObservableObject {
         }
     }
 
-    var accentColor: Color { accentColors.first { $0.name == accent }?.color ?? .red }
-    var accentNSColor: NSColor { accentColors.first { $0.name == accent }?.ns ?? .systemRed }
+    /// Reprend une fois les réglages `appearance` et `accent` de la version 0.2.
+    private static func reprendreApparence() {
+        let d = UserDefaults.standard
+        guard d.object(forKey: "theme_mode") == nil else { return }
+        let ancien = d.string(forKey: "accent")
+        let r = Reprise.apparence(mode: d.string(forKey: "appearance"), accent: ancien)
+        d.set(r.mode, forKey: "theme_mode")
+        if ancien != nil { d.set(r.accent, forKey: "theme_accent") }
+        if let perso = r.perso { d.set(try? JSONEncoder().encode([perso]), forKey: "accents_perso") }
+    }
+
+    /// La couleur de l'icône du Dock. nil : l'icône rouge d'origine, tant qu'aucun accent n'a été choisi.
+    var couleurIcone: Int? {
+        guard tintIcon, d.object(forKey: "theme_accent") != nil else { return nil }
+        return Selection.accent(accent, perso: accents, sombre: false)
+    }
     var dockHidden: Bool { menuBar && hideDock }
 
     func shortcut(_ a: Action) -> Shortcut? {

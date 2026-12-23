@@ -6,7 +6,7 @@ struct AppIcon: View {
     var body: some View {
         Group {
             if let icon = item.app.icon { Image(nsImage: icon).resizable() }
-            else { Image(systemName: "app.dashed").resizable().foregroundStyle(.secondary) }
+            else { Image(systemName: "app.dashed").resizable().foregroundStyle(.discret) }
         }
         .frame(width: 28, height: 28)
     }
@@ -17,25 +17,26 @@ struct Row: View {
     let quitting: Bool
     @ObservedObject var m: Model
     @ObservedObject var p = Prefs.shared
+    @Environment(\.accent) private var accent
     var hover: Bool { m.hovered == item.key }
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: quitting ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 17))
-                .foregroundStyle(quitting ? p.accentColor : Color.secondary)
+                .taille(17)
+                .foregroundStyle(quitting ? AnyShapeStyle(accent) : AnyShapeStyle(.discret))
             AppIcon(item: item).opacity(quitting ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(quitting ? .primary : .secondary)
+                Text(item.name).taille(13, .medium)
+                    .foregroundStyle(quitting ? AnyShapeStyle(.primary) : AnyShapeStyle(.discret))
                 subtitle
             }
             Spacer()
             if let bytes = m.memory[item.id] {
-                Text(Memory.format(bytes)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                Text(Memory.format(bytes)).taille(11).monospacedDigit().foregroundStyle(.discret)
             }
             Button { m.setExcluded(item, true) } label: {
-                Image(systemName: "pin.fill").font(.system(size: 11))
+                Image(systemName: "pin.fill").taille(11)
             }
             .buttonStyle(.borderless)
             .help(L.t("alwaysExclude"))
@@ -65,7 +66,7 @@ struct Row: View {
                      rule.map { $0 == 0 ? "\(L.t("autoQuitMenu")) : \(L.t("never"))" : "\(L.t("autoQuitMenu")) : \(L.f("hoursN", $0))" }]
             .compactMap { $0 }
         if !parts.isEmpty {
-            Text(parts.joined(separator: " · ")).font(.system(size: 10)).foregroundStyle(.secondary)
+            Text(parts.joined(separator: " · ")).taille(10).foregroundStyle(.discret)
         }
     }
 
@@ -80,14 +81,14 @@ struct ExcludedRow: View {
     @ObservedObject var m: Model
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(.orange).frame(width: 17)
+            Image(systemName: "pin.fill").taille(11).foregroundStyle(.orange).frame(width: 17)
             AppIcon(item: item).opacity(0.6)
-            Text(item.name).font(.system(size: 13)).foregroundStyle(.secondary)
+            Text(item.name).taille(13).foregroundStyle(.discret)
             Spacer()
             if let bytes = m.memory[item.id] {
-                Text(Memory.format(bytes)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.tertiary)
+                Text(Memory.format(bytes)).taille(11).monospacedDigit().foregroundStyle(.discret)
             }
-            Button(L.t("remove")) { m.setExcluded(item, false) }.buttonStyle(.borderless).font(.system(size: 11))
+            Button(L.t("remove")) { m.setExcluded(item, false) }.buttonStyle(.borderless).taille(11)
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
     }
@@ -102,7 +103,23 @@ struct VisualEffect: NSViewRepresentable {
 
 struct ContentView: View {
     @ObservedObject var m: Model
+    var openSettings: () -> Void = {}
+
+    var body: some View { MainList(m: m, openSettings: openSettings).habillage() }
+}
+
+private struct Arriere: View {
+    @Environment(\.face) private var face
+    var body: some View {
+        if let face { Color(hex: face.fond) } else { VisualEffect() }
+    }
+}
+
+struct MainList: View {
+    @ObservedObject var m: Model
     @ObservedObject var p = Prefs.shared
+    @Environment(\.surAccent) private var surAccent
+    @Environment(\.controlActiveState) private var etat
     @FocusState private var searchFocused: Bool
     var openSettings: () -> Void = {}
 
@@ -115,7 +132,7 @@ struct ContentView: View {
                         Row(item: item, quitting: !m.keep.contains(item.key), m: m)
                     }
                     if !m.excludedItems.isEmpty {
-                        Text(L.t("alwaysExcluded")).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                        Text(L.t("alwaysExcluded")).taille(10, .semibold).foregroundStyle(.discret)
                             .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 2)
                         ForEach(m.excludedItems) { ExcludedRow(item: $0, m: m) }
                     }
@@ -127,15 +144,14 @@ struct ContentView: View {
             footer
         }
         .frame(minWidth: 400, idealWidth: 420, minHeight: 480, idealHeight: 580)
-        .background(VisualEffect().ignoresSafeArea())
-        .tint(p.accentColor)
+        .background(Arriere().ignoresSafeArea())
     }
 
     var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("FabQuit").font(.system(size: 20, weight: .bold))
-                Text(countLabel).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("FabQuit").taille(20, .bold)
+                Text(countLabel).taille(12).foregroundStyle(.discret)
                 Spacer()
             }
             HStack(spacing: 10) {
@@ -157,9 +173,10 @@ struct ContentView: View {
             }
             .buttonStyle(.borderless)
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(.discret)
                 TextField(p.shortcut(.search).map { "\(L.t("search")) (\($0.display))" } ?? L.t("search"), text: $m.search)
                     .textFieldStyle(.plain).focused($searchFocused)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(7)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
@@ -195,7 +212,7 @@ struct ContentView: View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             Text(L.f("stillOpen", m.stillOpen.map(\.name).joined(separator: ", ")))
-                .font(.system(size: 11)).lineLimit(2)
+                .taille(11).lineLimit(2)
             Spacer()
             Button(L.t("show")) { m.showStillOpen() }
             Button(L.t("force")) { m.forceStillOpen() }
@@ -215,7 +232,7 @@ struct ContentView: View {
                 .help(helpText(.reopen))
             } else {
                 Text(m.status.isEmpty ? (p.shortcut(.open).map { L.f("hint", $0.display) } ?? "") : m.status)
-                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    .taille(11).foregroundStyle(.discret).lineLimit(1)
             }
             Spacer()
             Button(L.t("force")) { m.quit(force: true) }
@@ -223,12 +240,15 @@ struct ContentView: View {
                 .disabled(m.toQuit.isEmpty)
             Button { m.quit(force: false) } label: {
                 Label(L.f("quitN", m.toQuit.count), systemImage: "power").frame(minWidth: 90)
+                    .foregroundStyle(m.toQuit.isEmpty || etat == .inactive ? AnyShapeStyle(.primary) : AnyShapeStyle(surAccent))
             }
             .keyboardShortcut(p.ks(.quit))
             .buttonStyle(.borderedProminent)
             .disabled(m.toQuit.isEmpty)
         }
         .controlSize(.large)
+        // Les boutons gardent les couleurs de macOS : sinon leur fond prend la couleur du texte du thème.
+        .foregroundStyle(Color.primary, Color.secondary)
         .padding(12)
     }
 

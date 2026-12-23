@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 
+@MainActor
 final class RecorderState: ObservableObject {
     @Published var recording = false
     private var monitor: Any?
@@ -9,14 +10,18 @@ final class RecorderState: ObservableObject {
         HotKey.shared.unregisterAll() // otherwise a current global shortcut fires instead of being recorded
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self else { return e }
-            let s = Shortcut(keyCode: e.keyCode, chars: e.charactersIgnoringModifiers?.lowercased() ?? "", mods: e.modifierFlags)
-            if s.mods == 0 && e.keyCode == 53 { self.stop(); return nil }                    // Esc: cancel
-            if s.mods == 0 && e.keyCode == 51 { onCapture(nil); self.stop(); return nil }    // ⌫: remove
-            if requireModifier && s.mods == 0 { NSSound.beep(); return nil }
-            onCapture(s)
-            self.stop()
-            return nil
+            let code = e.keyCode, chars = e.charactersIgnoringModifiers?.lowercased() ?? "", flags = e.modifierFlags
+            let consumed = MainActor.assumeIsolated { () -> Bool in
+                guard let self else { return false }
+                let s = Shortcut(keyCode: code, chars: chars, mods: flags)
+                if s.mods == 0 && code == 53 { self.stop(); return true }                    // Esc: cancel
+                if s.mods == 0 && code == 51 { onCapture(nil); self.stop(); return true }    // ⌫: remove
+                if requireModifier && s.mods == 0 { NSSound.beep(); return true }
+                onCapture(s)
+                self.stop()
+                return true
+            }
+            return consumed ? nil : e
         }
     }
 
@@ -31,6 +36,7 @@ final class RecorderState: ObservableObject {
 struct RecorderButton: View {
     let action: Action
     @ObservedObject var p = Prefs.shared
+    @Environment(\.accent) private var accent
     @StateObject private var r = RecorderState()
 
     var body: some View {
@@ -40,61 +46,77 @@ struct RecorderButton: View {
             } label: {
                 Text(r.recording ? L.t("typeShortcut") : (p.shortcut(action)?.display ?? L.t("none")))
                     .frame(minWidth: 110)
-                    .foregroundStyle(r.recording ? p.accentColor : (p.shortcut(action) == nil ? .secondary : .primary))
+                    .foregroundStyle(r.recording ? AnyShapeStyle(accent) : (p.shortcut(action) == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)))
             }
             Button { p.reset(action) } label: { Image(systemName: "arrow.uturn.backward") }
                 .buttonStyle(.borderless)
                 .help(L.t("reset"))
                 .disabled(p.isDefault(action))
         }
+        .onDisappear { if r.recording { r.stop() } }
     }
 }
 
-final class SettingsTab: ObservableObject {
-    // `--settings <tab>` opens a given tab (handy for screenshots)
-    @Published var tab = CommandLine.arguments.drop { $0 != "--settings" }.dropFirst().first ?? "general"
+enum SectionReglages: String, CaseIterable, Identifiable {
+    case general, appearance, shortcuts, autoQuit, profiles, updates
+    var id: Self { self }
+    @MainActor var nom: String { L.t(self == .autoQuit ? "autoQuitMenu" : self == .appearance ? "appearance" : rawValue) }
+    var symbole: String {
+        switch self {
+        case .general: "gearshape"
+        case .appearance: "paintbrush"
+        case .shortcuts: "keyboard"
+        case .autoQuit: "timer"
+        case .profiles: "person.2"
+        case .updates: "icloud.and.arrow.down"
+        }
+    }
+
+    /// `--settings <section>` ouvre directement une section.
+    static var demandee: SectionReglages {
+        CommandLine.arguments.drop { $0 != "--settings" }.dropFirst().first.flatMap(SectionReglages.init) ?? .general
+    }
 }
 
+/// Disposition commune des apps de Fab : barre latérale à gauche, page titrée à droite.
 struct SettingsView: View {
     @ObservedObject var p = Prefs.shared
-    @StateObject private var t = SettingsTab()
-    var checkUpdates: () -> Void = {}
+    @State private var section: SectionReglages
+    private let checkUpdates: () -> Void
 
-    let tabs: [(id: String, icon: String, title: String)] = [
-        ("general", "gearshape", "general"), ("shortcuts", "keyboard", "shortcuts"),
-        ("autoQuit", "timer", "autoQuitMenu"), ("profiles", "person.2", "profiles"),
-    ]
+    init(section: SectionReglages = .demandee, checkUpdates: @escaping () -> Void = {}) {
+        _section = State(initialValue: section)
+        self.checkUpdates = checkUpdates
+    }
 
-    // A custom tab bar: the system TabView folds 4 tabs into an overflow menu at this width.
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                ForEach(tabs, id: \.id) { tab in
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.icon).font(.system(size: 17))
-                        Text(L.t(tab.title)).font(.system(size: 11))
-                    }
-                    .frame(width: 96, height: 50)
-                    .foregroundStyle(t.tab == tab.id ? p.accentColor : Color.secondary)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(t.tab == tab.id ? Color.primary.opacity(0.08) : .clear))
-                    .contentShape(Rectangle())
-                    .onTapGesture { t.tab = tab.id }
-                }
+        NavigationSplitView {
+            List(SectionReglages.allCases, selection: Binding<SectionReglages?>(get: { section }, set: { section = $0 ?? section })) { s in
+                Label(s.nom, systemImage: s.symbole).tag(s)
             }
-            .padding(.top, 30)
-            Divider().padding(.top, 8)
-            Group {
-                switch t.tab {
-                case "shortcuts": shortcuts
-                case "autoQuit": autoQuit
-                case "profiles": profiles
-                default: general
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
+            .fond(barre: true)
+            .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 190, max: 190)
+        } detail: {
+            page
+                // Le fond du thème monte jusque sous le titre : pas de bande blanche.
+                .fond()
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                .navigationTitle(section.nom)
         }
-        .frame(width: 540, height: 540)
-        .tint(p.accentColor)
+        .habillage(reglages: true)
+        .frame(width: 860, height: 620)
+    }
+
+    @ViewBuilder var page: some View {
+        switch section {
+        case .general: general
+        case .appearance: PageApparence()
+        case .shortcuts: shortcuts
+        case .autoQuit: autoQuit
+        case .profiles: profiles
+        case .updates: updates
+        }
     }
 
     var general: some View {
@@ -105,76 +127,47 @@ struct SettingsView: View {
                     Text("Français").tag("fr")
                     Text("English").tag("en")
                 }
-                Picker(L.t("appearance"), selection: $p.appearance) {
-                    Text(L.t("system")).tag("system")
-                    Text(L.t("light")).tag("light")
-                    Text(L.t("dark")).tag("dark")
-                }
-                .pickerStyle(.segmented)
-                LabeledContent(L.t("accent")) {
-                    HStack(spacing: 6) {
-                        ForEach(accentColors, id: \.name) { c in
-                            Circle().fill(c.color).frame(width: 18, height: 18)
-                                .overlay(Circle().strokeBorder(Color.primary.opacity(p.accent == c.name ? 0.8 : 0), lineWidth: 2).padding(-3))
-                                .onTapGesture { p.accent = c.name }
-                                .help(L.t("color.\(c.name)"))
-                        }
-                    }
-                    .padding(.vertical, 3)
-                }
-                Toggle(L.t("tintIcon"), isOn: $p.tintIcon)
-            }
+            } header: { Titre(L.t("language")) }
+            Section { Toggle(L.t("menuBar"), isOn: $p.menuBar) } header: { Titre(L.t("menuBarTitle")) }
             Section {
-                Toggle(L.t("menuBar"), isOn: $p.menuBar)
-                Toggle(L.t("hideDock"), isOn: $p.hideDock)
-                    .disabled(!p.menuBar)
-                    .help(L.t("hideDockHelp"))
-                Toggle(L.t("launchAtLogin"), isOn: $p.launchAtLogin)
-                Toggle(L.t("confirmForce"), isOn: $p.confirmForce)
-            }
-            Section {
-                Toggle(L.t("autoUpdate"), isOn: $p.autoUpdate)
-                LabeledContent(L.t("version") + " " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")) {
-                    Button(L.t("checkUpdates"), action: checkUpdates)
-                }
-            }
+                Toggle(L.t("hideDock"), isOn: $p.hideDock).disabled(!p.menuBar)
+            } footer: { Explication(L.t("hideDockHelp")) }
+            Section { Toggle(L.t("launchAtLogin"), isOn: $p.launchAtLogin) } header: { Titre(L.t("startup")) }
+            Section { Toggle(L.t("confirmForce"), isOn: $p.confirmForce) } header: { Titre(L.t("safety")) }
         }
         .formStyle(.grouped)
     }
 
     var shortcuts: some View {
         Form {
-            Section {
-                ForEach(Action.allCases) { a in
+            ForEach(Action.allCases) { a in
+                Section {
                     LabeledContent(L.t("action.\(a.rawValue)")) { RecorderButton(action: a) }
-                }
-            } footer: {
-                HStack {
-                    Text(L.t("recorderHelp")).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L.t("resetAll")) { p.resetAll() }
+                } header: {
+                    if a == Action.allCases.first { Titre(L.t("shortcuts")) }
                 }
             }
+            Section {
+                Button(L.t("resetAll")) { p.resetAll() }
+            } footer: { Explication(L.t("recorderHelp")) }
         }
         .formStyle(.grouped)
     }
 
     var autoQuit: some View {
         Form {
+            Section { Toggle(L.t("autoQuitEnable"), isOn: $p.autoQuit) } header: { Titre(L.t("autoQuitMenu")) }
             Section {
-                Toggle(L.t("autoQuitEnable"), isOn: $p.autoQuit)
                 Picker(L.t("autoQuitAfter"), selection: $p.autoQuitHours) {
                     ForEach(autoQuitChoices, id: \.self) { Text(L.f("hoursN", $0)).tag($0) }
                 }
                 .disabled(!p.autoQuit)
-            } footer: {
-                Text(L.t("autoQuitHelp")).font(.caption).foregroundStyle(.secondary)
+            } footer: { Explication(L.t("autoQuitHelp")) }
+            if p.autoQuitRules.isEmpty {
+                Section { Text(L.t("noRules")).foregroundStyle(.secondary) } header: { Titre(L.t("rules")) }
             }
-            Section(L.t("rules")) {
-                if p.autoQuitRules.isEmpty {
-                    Text(L.t("noRules")).foregroundStyle(.secondary)
-                }
-                ForEach(p.autoQuitRules.keys.sorted(), id: \.self) { key in
+            ForEach(p.autoQuitRules.keys.sorted(), id: \.self) { key in
+                Section {
                     LabeledContent(appName(key)) {
                         HStack {
                             Picker("", selection: Binding(get: { p.autoQuitRules[key] ?? 0 }, set: { p.setRule(key, $0) })) {
@@ -182,9 +175,12 @@ struct SettingsView: View {
                                 ForEach(autoQuitChoices, id: \.self) { Text(L.f("hoursN", $0)).tag($0) }
                             }
                             .labelsHidden().fixedSize()
-                            Button { p.setRule(key, nil) } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
+                            Button { p.setRule(key, nil) } label: { Image(systemName: "trash") }
+                                .buttonStyle(.borderless).accessibilityLabel(L.t("remove"))
                         }
                     }
+                } header: {
+                    if key == p.autoQuitRules.keys.sorted().first { Titre(L.t("rules")) }
                 }
             }
         }
@@ -193,18 +189,35 @@ struct SettingsView: View {
 
     var profiles: some View {
         Form {
-            Section {
-                if p.profiles.isEmpty { Text(L.t("noProfiles")).foregroundStyle(.secondary) }
-                ForEach($p.profiles) { $profile in
+            if p.profiles.isEmpty {
+                Section { Text(L.t("noProfiles")).foregroundStyle(.secondary) }
+                    header: { Titre(L.t("profiles")) } footer: { Explication(L.t("profilesHelp")) }
+            }
+            ForEach($p.profiles) { $profile in
+                Section {
                     HStack {
                         TextField("", text: $profile.name).labelsHidden()
-                        Text(L.f("keepsN", profile.keep.count)).font(.caption).foregroundStyle(.secondary)
+                        Text(L.f("keepsN", profile.keep.count)).taille(11).foregroundStyle(.secondary)
                         Button { p.profiles.removeAll { $0.id == profile.id } } label: { Image(systemName: "trash") }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.borderless).accessibilityLabel(L.t("delete"))
                     }
+                } header: {
+                    if profile.id == p.profiles.first?.id { Titre(L.t("profiles")) }
+                } footer: {
+                    if profile.id == p.profiles.last?.id { Explication(L.t("profilesHelp")) }
                 }
-            } footer: {
-                Text(L.t("profilesHelp")).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    var updates: some View {
+        Form {
+            Section { Toggle(L.t("autoUpdate"), isOn: $p.autoUpdate) } header: { Titre(L.t("updates")) }
+            Section {
+                LabeledContent(L.t("version") + " " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")) {
+                    Button(L.t("checkUpdates"), action: checkUpdates)
+                }
             }
         }
         .formStyle(.grouped)
